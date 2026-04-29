@@ -1,0 +1,30 @@
+package com.fanlong.ideal.agent.core;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fanlong.ideal.idea.IdeaStatus;
+import com.fanlong.ideal.idea.IdeaType;
+import java.util.List;
+
+public record IdeaAgentResult(
+        String title,
+        String summary,
+        @JsonProperty("idea_type")
+        IdeaType ideaType,
+        IdeaStatus status,
+        @JsonProperty("completion_score")
+        int completionScore,
+        String motivation,
+        @JsonProperty("expected_outcome")
+        String expectedOutcome,
+        @JsonProperty("known_context")
+        List<String> knownContext,
+        @JsonProperty("missing_context")
+        List<String> missingContext,
+        @JsonProperty("clarifying_questions")
+        List<String> clarifyingQuestions,
+        @JsonProperty("next_step")
+        NextStepResult nextStep,
+        List<String> blockers,
+        String reason
+) {
+}

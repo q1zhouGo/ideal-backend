@@ -1,4 +1,4 @@
-package com.fanlong.ideal.agent;
+package com.fanlong.ideal.agent.core;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 

@@ -43,6 +43,19 @@ public class IdeaFeedbackEntity {
     @Column(name = "payload_json", nullable = false, columnDefinition = "jsonb")
     private String payloadJson = "{}";
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "processing_status", nullable = false, length = 50)
+    private FeedbackProcessingStatus processingStatus = FeedbackProcessingStatus.PENDING;
+
+    @Column(name = "retry_count", nullable = false)
+    private Integer retryCount = 0;
+
+    @Column(name = "last_error", columnDefinition = "text")
+    private String lastError;
+
+    @Column(name = "processed_at")
+    private OffsetDateTime processedAt;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -54,6 +67,12 @@ public class IdeaFeedbackEntity {
         }
         if (payloadJson == null) {
             payloadJson = "{}";
+        }
+        if (processingStatus == null) {
+            processingStatus = FeedbackProcessingStatus.PENDING;
+        }
+        if (retryCount == null) {
+            retryCount = 0;
         }
     }
 
@@ -103,6 +122,38 @@ public class IdeaFeedbackEntity {
 
     public void setPayloadJson(String payloadJson) {
         this.payloadJson = payloadJson;
+    }
+
+    public FeedbackProcessingStatus getProcessingStatus() {
+        return processingStatus;
+    }
+
+    public void setProcessingStatus(FeedbackProcessingStatus processingStatus) {
+        this.processingStatus = processingStatus;
+    }
+
+    public Integer getRetryCount() {
+        return retryCount;
+    }
+
+    public void setRetryCount(Integer retryCount) {
+        this.retryCount = retryCount;
+    }
+
+    public String getLastError() {
+        return lastError;
+    }
+
+    public void setLastError(String lastError) {
+        this.lastError = lastError;
+    }
+
+    public OffsetDateTime getProcessedAt() {
+        return processedAt;
+    }
+
+    public void setProcessedAt(OffsetDateTime processedAt) {
+        this.processedAt = processedAt;
     }
 
     public OffsetDateTime getCreatedAt() {

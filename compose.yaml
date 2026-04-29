@@ -11,5 +11,24 @@ services:
     volumes:
       - ideal_postgres_data:/var/lib/postgresql/data
 
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.3
+    container_name: ideal-rocketmq-namesrv
+    command: sh mqnamesrv
+    ports:
+      - "9876:9876"
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.3
+    container_name: ideal-rocketmq-broker
+    depends_on:
+      - rocketmq-namesrv
+    command: >
+      sh -c "printf 'brokerIP1=127.0.0.1\nautoCreateTopicEnable=true\n' > /tmp/broker.conf
+      && sh mqbroker -n rocketmq-namesrv:9876 -c /tmp/broker.conf"
+    ports:
+      - "10909:10909"
+      - "10911:10911"
+
 volumes:
   ideal_postgres_data:

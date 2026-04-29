@@ -1,7 +1,6 @@
 package com.fanlong.ideal.feedback;
 
 import com.fanlong.ideal.common.ApiResponse;
-import com.fanlong.ideal.idea.IdeaResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +19,7 @@ public class FeedbackController {
     }
 
     @PostMapping
-    public ApiResponse<IdeaResponse> createFeedback(
+    public ApiResponse<FeedbackResponse> createFeedback(
             @PathVariable Long ideaId,
             @Valid @RequestBody CreateFeedbackRequest request
     ) {

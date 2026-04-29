@@ -1,11 +1,18 @@
-package com.fanlong.ideal.agent;
+package com.fanlong.ideal.agent.fake;
 
+import com.fanlong.ideal.agent.core.CreateIdeaAgentRequest;
+import com.fanlong.ideal.agent.core.IdeaAgentClient;
+import com.fanlong.ideal.agent.core.IdeaAgentResult;
+import com.fanlong.ideal.agent.core.NextStepResult;
+import com.fanlong.ideal.agent.core.UpdateIdeaAgentRequest;
 import com.fanlong.ideal.idea.IdeaStatus;
 import com.fanlong.ideal.idea.IdeaType;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(prefix = "ideal.agent", name = "provider", havingValue = "fake", matchIfMissing = true)
 public class FakeIdeaAgentClient implements IdeaAgentClient {
 
     @Override
@@ -19,6 +26,10 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
                 IdeaType.project_idea,
                 IdeaStatus.Clarifying,
                 25,
+                "Make the idea easier to understand and move forward.",
+                "A concrete next step is clear enough to try.",
+                List.of("The user shared the raw idea: " + rawInput),
+                List.of("The desired outcome, audience, and priority are not clear yet."),
                 List.of(
                         "What concrete outcome should this idea produce?",
                         "Who is the intended user or audience?",
@@ -29,6 +40,7 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
                         "Define the smallest useful result that would make this idea actionable.",
                         "A clear milestone, owner, and acceptance criteria are written down."
                 ),
+                List.of(),
                 "Created from raw input using fake agent."
         );
     }
@@ -60,12 +72,19 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
 
         return new IdeaAgentResult(
                 request.title(),
-                request.description(),
-                IdeaType.project_idea,
+                request.summary(),
+                request.ideaType(),
                 status,
                 completionScore,
+                request.motivation(),
+                request.expectedOutcome(),
+                request.knownContext(),
+                status == IdeaStatus.Blocked
+                        ? List.of("The latest feedback indicates an unresolved blocker.")
+                        : request.missingContext(),
                 nextQuestionsFor(status),
                 nextStepFor(status),
+                status == IdeaStatus.Blocked ? List.of(feedbackText) : List.of(),
                 reason
         );
     }
