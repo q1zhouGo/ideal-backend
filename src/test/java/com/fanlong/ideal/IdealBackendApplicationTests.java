@@ -2,6 +2,8 @@ package com.fanlong.ideal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fanlong.ideal.agent.AgentRunRepository;
+import com.fanlong.ideal.history.IdeaHistoryRepository;
 import com.fanlong.ideal.idea.CreateIdeaRequest;
 import com.fanlong.ideal.idea.IdeaResponse;
 import com.fanlong.ideal.idea.IdeaService;
@@ -27,6 +29,12 @@ class IdealBackendApplicationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AgentRunRepository agentRunRepository;
+
+    @Autowired
+    private IdeaHistoryRepository ideaHistoryRepository;
 
     @Test
     void contextLoads() {
@@ -75,5 +83,38 @@ class IdealBackendApplicationTests {
                 .andExpect(jsonPath("$.data.status").value("Clarifying"))
                 .andExpect(jsonPath("$.data.next_step.title").isNotEmpty())
                 .andExpect(jsonPath("$.data.next_step.completion_criteria").isNotEmpty());
+    }
+
+    @Test
+    @Transactional
+    void createFeedbackApiUpdatesIdeaAndRecordsRunAndHistory() throws Exception {
+        IdeaResponse created = ideaService.createIdea(new CreateIdeaRequest(
+                "test-user-feedback",
+                "Create a launch checklist"
+        ));
+
+        mockMvc.perform(post("/api/ideas/{id}/feedbacks", created.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "user_id": "test-user-feedback",
+                                  "feedback_text": "我已经完成了第一版清单"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(created.id()))
+                .andExpect(jsonPath("$.data.status").value("Progressing"))
+                .andExpect(jsonPath("$.data.completion_score").value(40));
+
+        assertThat(agentRunRepository.findAll())
+                .anyMatch(run -> run.getIdea().getId().equals(created.id())
+                        && run.getRunType().equals("UPDATE_IDEA")
+                        && run.getStatus().equals("SUCCESS"));
+        assertThat(ideaHistoryRepository.findAll())
+                .anyMatch(history -> history.getIdea().getId().equals(created.id())
+                        && history.getEventType().equals("FEEDBACK_UPDATE")
+                        && history.getBeforeSnapshotJson().contains("Clarifying")
+                        && history.getAfterSnapshotJson().contains("Progressing"));
     }
 }

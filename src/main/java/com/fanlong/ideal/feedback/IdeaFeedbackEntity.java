@@ -29,6 +29,9 @@ public class IdeaFeedbackEntity {
     @JoinColumn(name = "idea_id", nullable = false)
     private IdeaEntity idea;
 
+    @Column(name = "user_id", nullable = false, length = 100)
+    private String userId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private FeedbackType type;
@@ -68,6 +71,14 @@ public class IdeaFeedbackEntity {
 
     public void setIdea(IdeaEntity idea) {
         this.idea = idea;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public FeedbackType getType() {

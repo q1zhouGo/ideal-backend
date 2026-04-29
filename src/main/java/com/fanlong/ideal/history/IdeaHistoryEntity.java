@@ -41,9 +41,20 @@ public class IdeaHistoryEntity {
     @Column(name = "event_type", nullable = false, length = 100)
     private String eventType;
 
+    @Column(name = "change_reason", columnDefinition = "text")
+    private String changeReason;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot_json", nullable = false, columnDefinition = "jsonb")
     private String snapshotJson = "{}";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "before_snapshot_json", nullable = false, columnDefinition = "jsonb")
+    private String beforeSnapshotJson = "{}";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "after_snapshot_json", nullable = false, columnDefinition = "jsonb")
+    private String afterSnapshotJson = "{}";
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
@@ -53,6 +64,12 @@ public class IdeaHistoryEntity {
         createdAt = OffsetDateTime.now();
         if (snapshotJson == null) {
             snapshotJson = "{}";
+        }
+        if (beforeSnapshotJson == null) {
+            beforeSnapshotJson = "{}";
+        }
+        if (afterSnapshotJson == null) {
+            afterSnapshotJson = "{}";
         }
     }
 
@@ -96,12 +113,36 @@ public class IdeaHistoryEntity {
         this.eventType = eventType;
     }
 
+    public String getChangeReason() {
+        return changeReason;
+    }
+
+    public void setChangeReason(String changeReason) {
+        this.changeReason = changeReason;
+    }
+
     public String getSnapshotJson() {
         return snapshotJson;
     }
 
     public void setSnapshotJson(String snapshotJson) {
         this.snapshotJson = snapshotJson;
+    }
+
+    public String getBeforeSnapshotJson() {
+        return beforeSnapshotJson;
+    }
+
+    public void setBeforeSnapshotJson(String beforeSnapshotJson) {
+        this.beforeSnapshotJson = beforeSnapshotJson;
+    }
+
+    public String getAfterSnapshotJson() {
+        return afterSnapshotJson;
+    }
+
+    public void setAfterSnapshotJson(String afterSnapshotJson) {
+        this.afterSnapshotJson = afterSnapshotJson;
     }
 
     public OffsetDateTime getCreatedAt() {

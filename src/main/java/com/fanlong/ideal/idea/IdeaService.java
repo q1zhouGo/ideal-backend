@@ -59,7 +59,7 @@ public class IdeaService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Idea not found"));
     }
 
-    private IdeaResponse toResponse(IdeaEntity entity) {
+    public IdeaResponse toResponse(IdeaEntity entity) {
         return new IdeaResponse(
                 entity.getId(),
                 entity.getUserId(),

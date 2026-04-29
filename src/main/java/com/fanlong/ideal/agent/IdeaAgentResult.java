@@ -11,6 +11,7 @@ public record IdeaAgentResult(
         IdeaStatus status,
         int completionScore,
         List<String> clarifyingQuestions,
-        NextStepResult nextStep
+        NextStepResult nextStep,
+        String reason
 ) {
 }
