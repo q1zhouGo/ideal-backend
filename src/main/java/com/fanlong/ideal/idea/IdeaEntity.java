@@ -22,6 +22,12 @@ public class IdeaEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "user_id", nullable = false, length = 100)
+    private String userId;
+
+    @Column(name = "raw_input", nullable = false, columnDefinition = "text")
+    private String rawInput;
+
     @Column(nullable = false, length = 255)
     private String title;
 
@@ -39,6 +45,17 @@ public class IdeaEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "context_json", nullable = false, columnDefinition = "jsonb")
     private String contextJson = "{}";
+
+    @Column(name = "completion_score", nullable = false)
+    private Integer completionScore = 0;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "clarifying_questions_json", nullable = false, columnDefinition = "jsonb")
+    private String clarifyingQuestionsJson = "[]";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "next_step_json", nullable = false, columnDefinition = "jsonb")
+    private String nextStepJson = "{}";
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
@@ -63,6 +80,15 @@ public class IdeaEntity {
         if (contextJson == null) {
             contextJson = "{}";
         }
+        if (completionScore == null) {
+            completionScore = 0;
+        }
+        if (clarifyingQuestionsJson == null) {
+            clarifyingQuestionsJson = "[]";
+        }
+        if (nextStepJson == null) {
+            nextStepJson = "{}";
+        }
     }
 
     @PreUpdate
@@ -70,6 +96,15 @@ public class IdeaEntity {
         updatedAt = OffsetDateTime.now();
         if (contextJson == null) {
             contextJson = "{}";
+        }
+        if (completionScore == null) {
+            completionScore = 0;
+        }
+        if (clarifyingQuestionsJson == null) {
+            clarifyingQuestionsJson = "[]";
+        }
+        if (nextStepJson == null) {
+            nextStepJson = "{}";
         }
     }
 
@@ -79,6 +114,22 @@ public class IdeaEntity {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
+    }
+
+    public String getRawInput() {
+        return rawInput;
+    }
+
+    public void setRawInput(String rawInput) {
+        this.rawInput = rawInput;
     }
 
     public String getTitle() {
@@ -119,6 +170,30 @@ public class IdeaEntity {
 
     public void setContextJson(String contextJson) {
         this.contextJson = contextJson;
+    }
+
+    public Integer getCompletionScore() {
+        return completionScore;
+    }
+
+    public void setCompletionScore(Integer completionScore) {
+        this.completionScore = completionScore;
+    }
+
+    public String getClarifyingQuestionsJson() {
+        return clarifyingQuestionsJson;
+    }
+
+    public void setClarifyingQuestionsJson(String clarifyingQuestionsJson) {
+        this.clarifyingQuestionsJson = clarifyingQuestionsJson;
+    }
+
+    public String getNextStepJson() {
+        return nextStepJson;
+    }
+
+    public void setNextStepJson(String nextStepJson) {
+        this.nextStepJson = nextStepJson;
     }
 
     public OffsetDateTime getCreatedAt() {
