@@ -1,9 +1,15 @@
 services:
   postgres:
-    image: 'postgres:latest'
+    image: postgres:16
+    container_name: ideal-postgres
     environment:
-      - 'POSTGRES_DB=mydatabase'
-      - 'POSTGRES_PASSWORD=secret'
-      - 'POSTGRES_USER=myuser'
+      POSTGRES_DB: ideal
+      POSTGRES_USER: ideal
+      POSTGRES_PASSWORD: ideal
     ports:
-      - '5432'
+      - "5432:5432"
+    volumes:
+      - ideal_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  ideal_postgres_data:
