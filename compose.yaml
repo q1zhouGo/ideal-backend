@@ -23,12 +23,13 @@ services:
     container_name: ideal-rocketmq-broker
     depends_on:
       - rocketmq-namesrv
-    command: >
-      sh -c "printf 'brokerIP1=127.0.0.1\nautoCreateTopicEnable=true\n' > /tmp/broker.conf
-      && sh mqbroker -n rocketmq-namesrv:9876 -c /tmp/broker.conf"
+    command: sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/broker.conf
     ports:
       - "10909:10909"
       - "10911:10911"
+      - "10912:10912"
+    volumes:
+      - ./rocketmq/broker.conf:/home/rocketmq/broker.conf
 
 volumes:
   ideal_postgres_data:
