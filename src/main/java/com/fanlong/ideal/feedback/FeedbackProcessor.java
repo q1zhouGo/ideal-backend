@@ -5,6 +5,8 @@ import com.fanlong.ideal.agent.AgentRunRecorder.AgentRunRecord;
 import com.fanlong.ideal.agent.core.IdeaAgentClient;
 import com.fanlong.ideal.agent.core.IdeaAgentException;
 import com.fanlong.ideal.agent.core.IdeaAgentResult;
+import com.fanlong.ideal.agent.core.CurrentNodeResult;
+import com.fanlong.ideal.agent.core.NodeTaskResult;
 import com.fanlong.ideal.agent.core.UpdateIdeaAgentRequest;
 import com.fanlong.ideal.history.IdeaHistoryEntity;
 import com.fanlong.ideal.history.IdeaHistoryRepository;
@@ -12,6 +14,8 @@ import com.fanlong.ideal.idea.IdeaEntity;
 import com.fanlong.ideal.idea.IdeaRepository;
 import com.fanlong.ideal.idea.IdeaResponse;
 import com.fanlong.ideal.idea.IdeaService;
+import com.fanlong.ideal.node.IdeaNodeLifecycleService;
+import com.fanlong.ideal.node.IdeaNodeResponse;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -31,6 +35,7 @@ public class FeedbackProcessor {
     private final IdeaHistoryRepository ideaHistoryRepository;
     private final IdeaAgentClient ideaAgentClient;
     private final IdeaService ideaService;
+    private final IdeaNodeLifecycleService ideaNodeLifecycleService;
     private final AgentRunRecorder agentRunRecorder;
     private final ObjectMapper objectMapper;
     private final int maxRetryCount;
@@ -42,6 +47,7 @@ public class FeedbackProcessor {
             IdeaHistoryRepository ideaHistoryRepository,
             IdeaAgentClient ideaAgentClient,
             IdeaService ideaService,
+            IdeaNodeLifecycleService ideaNodeLifecycleService,
             AgentRunRecorder agentRunRecorder,
             ObjectMapper objectMapper,
             @Value("${ideal.feedback.rocketmq.max-retry-count:3}") int maxRetryCount,
@@ -52,6 +58,7 @@ public class FeedbackProcessor {
         this.ideaHistoryRepository = ideaHistoryRepository;
         this.ideaAgentClient = ideaAgentClient;
         this.ideaService = ideaService;
+        this.ideaNodeLifecycleService = ideaNodeLifecycleService;
         this.agentRunRecorder = agentRunRecorder;
         this.objectMapper = objectMapper;
         this.maxRetryCount = maxRetryCount;
@@ -75,7 +82,7 @@ public class FeedbackProcessor {
         IdeaEntity idea = feedback.getIdea();
         String beforeSnapshot = snapshot(idea);
         IdeaResponse currentIdea = ideaService.toResponse(idea);
-        Map<String, Object> input = agentInput(idea, currentIdea, feedback.getContent());
+        Map<String, Object> input = agentInput(idea, currentIdea, feedback.getSource(), feedback.getContent());
         OffsetDateTime startedAt = OffsetDateTime.now();
         long startNanos = System.nanoTime();
 
@@ -95,7 +102,10 @@ public class FeedbackProcessor {
                     currentIdea.missingContext(),
                     currentIdea.clarifyingQuestions(),
                     currentIdea.nextStep(),
+                    currentNodeFor(currentIdea.activeNode()),
+                    tasksFor(currentIdea.activeNode()),
                     currentIdea.blockers(),
+                    feedback.getSource().name(),
                     feedback.getContent()
             ));
             if (result == null) {
@@ -103,15 +113,9 @@ public class FeedbackProcessor {
             }
 
             var fromStatus = idea.getStatus();
-            idea.setTitle(result.title());
-            idea.setDescription(result.summary());
-            idea.setType(result.ideaType());
-            idea.setStatus(result.status());
-            idea.setCompletionScore(result.completionScore());
-            idea.setContextJson(toJson(contextMap(result)));
-            idea.setClarifyingQuestionsJson(toJson(result.clarifyingQuestions()));
-            idea.setNextStepJson(toJson(result.nextStep()));
+            ideaService.applyAgentResult(idea, result);
             IdeaEntity updatedIdea = ideaRepository.save(idea);
+            ideaNodeLifecycleService.replaceActiveNode(updatedIdea, result);
 
             String afterSnapshot = snapshot(updatedIdea);
             IdeaHistoryEntity history = new IdeaHistoryEntity();
@@ -146,7 +150,12 @@ public class FeedbackProcessor {
         }
     }
 
-    private Map<String, Object> agentInput(IdeaEntity idea, IdeaResponse currentIdea, String feedbackText) {
+    private Map<String, Object> agentInput(
+            IdeaEntity idea,
+            IdeaResponse currentIdea,
+            FeedbackSource feedbackSource,
+            String feedbackText
+    ) {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("idea_id", idea.getId());
         input.put("user_id", currentIdea.userId());
@@ -162,9 +171,33 @@ public class FeedbackProcessor {
         input.put("missing_context", currentIdea.missingContext());
         input.put("clarifying_questions", currentIdea.clarifyingQuestions());
         input.put("next_step", currentIdea.nextStep());
+        input.put("current_node", currentIdea.activeNode());
+        input.put("tasks", currentIdea.activeNode() == null ? List.of() : currentIdea.activeNode().tasks());
         input.put("blockers", currentIdea.blockers());
+        input.put("feedback_source", feedbackSource);
         input.put("feedback_text", feedbackText);
         return input;
+    }
+
+    private CurrentNodeResult currentNodeFor(IdeaNodeResponse activeNode) {
+        if (activeNode == null) {
+            return null;
+        }
+        return new CurrentNodeResult(
+                activeNode.title(),
+                activeNode.description(),
+                activeNode.completionCriteria(),
+                activeNode.status()
+        );
+    }
+
+    private List<NodeTaskResult> tasksFor(IdeaNodeResponse activeNode) {
+        if (activeNode == null || activeNode.tasks() == null) {
+            return List.of();
+        }
+        return activeNode.tasks().stream()
+                .map(task -> new NodeTaskResult(task.title(), task.description(), task.status()))
+                .toList();
     }
 
     private void recordForNonSpringAi(
@@ -240,37 +273,20 @@ public class FeedbackProcessor {
         snapshot.put("completion_score", idea.getCompletionScore());
         snapshot.put("clarifying_questions_json", idea.getClarifyingQuestionsJson());
         snapshot.put("next_step_json", idea.getNextStepJson());
+        snapshot.put("active_node", ideaNodeLifecycleService.toActiveNodeResponse(idea.getId()));
         snapshot.put("updated_at", idea.getUpdatedAt());
         return snapshot;
     }
 
-    private Map<String, Object> contextMap(IdeaAgentResult result) {
-        Map<String, Object> context = new LinkedHashMap<>();
-        context.put("motivation", safe(result.motivation()));
-        context.put("expected_outcome", safe(result.expectedOutcome()));
-        context.put("known_context", safeList(result.knownContext()));
-        context.put("missing_context", safeList(result.missingContext()));
-        context.put("blockers", result.blockers() == null ? List.of() : result.blockers());
-        return context;
-    }
-
     private String errorMessage(Exception ex) {
-        return ex.getMessage() == null ? "Unknown feedback processing error" : ex.getMessage();
-    }
-
-    private String safe(String value) {
-        return value == null ? "" : value;
-    }
-
-    private List<String> safeList(List<String> value) {
-        return value == null ? List.of() : value;
+        return ex.getMessage() == null ? "反馈处理失败" : ex.getMessage();
     }
 
     private String toJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JacksonException ex) {
-            throw new IllegalStateException("Failed to serialize feedback processing data", ex);
+            throw new IllegalStateException("反馈处理数据序列化失败", ex);
         }
     }
 

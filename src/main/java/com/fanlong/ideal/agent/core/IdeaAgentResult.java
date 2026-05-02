@@ -24,6 +24,9 @@ public record IdeaAgentResult(
         List<String> clarifyingQuestions,
         @JsonProperty("next_step")
         NextStepResult nextStep,
+        @JsonProperty("current_node")
+        CurrentNodeResult currentNode,
+        List<NodeTaskResult> tasks,
         List<String> blockers,
         String reason
 ) {

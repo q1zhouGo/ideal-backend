@@ -56,6 +56,10 @@ public class IdeaFeedbackEntity {
     @Column(name = "processed_at")
     private OffsetDateTime processedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 64)
+    private FeedbackSource source = FeedbackSource.NATURAL_FEEDBACK;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -73,6 +77,9 @@ public class IdeaFeedbackEntity {
         }
         if (retryCount == null) {
             retryCount = 0;
+        }
+        if (source == null) {
+            source = FeedbackSource.NATURAL_FEEDBACK;
         }
     }
 
@@ -154,6 +161,14 @@ public class IdeaFeedbackEntity {
 
     public void setProcessedAt(OffsetDateTime processedAt) {
         this.processedAt = processedAt;
+    }
+
+    public FeedbackSource getSource() {
+        return source;
+    }
+
+    public void setSource(FeedbackSource source) {
+        this.source = source;
     }
 
     public OffsetDateTime getCreatedAt() {

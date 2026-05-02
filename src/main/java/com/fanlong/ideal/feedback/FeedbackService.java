@@ -4,6 +4,7 @@ import com.fanlong.ideal.feedback.mq.FeedbackMessage;
 import com.fanlong.ideal.feedback.mq.FeedbackProducer;
 import com.fanlong.ideal.idea.IdeaEntity;
 import com.fanlong.ideal.idea.IdeaRepository;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,7 @@ public class FeedbackService {
     @Transactional
     public FeedbackResponse createFeedback(Long ideaId, CreateFeedbackRequest request) {
         IdeaEntity idea = ideaRepository.findById(ideaId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Idea not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "idea 不存在"));
 
         IdeaFeedbackEntity feedback = new IdeaFeedbackEntity();
         feedback.setIdea(idea);
@@ -45,11 +46,23 @@ public class FeedbackService {
         feedback.setPayloadJson(toJson(Map.of("feedback_text", request.feedbackText())));
         feedback.setProcessingStatus(FeedbackProcessingStatus.PENDING);
         feedback.setRetryCount(0);
+        feedback.setSource(FeedbackSource.NATURAL_FEEDBACK);
         IdeaFeedbackEntity savedFeedback = ideaFeedbackRepository.saveAndFlush(feedback);
 
-        feedbackProducer.send(new FeedbackMessage(savedFeedback.getId(), idea.getId()));
+        enqueue(savedFeedback, idea.getId());
 
         return new FeedbackResponse(savedFeedback.getId(), idea.getId(), savedFeedback.getProcessingStatus());
+    }
+
+    public void enqueue(IdeaFeedbackEntity feedback, Long ideaId) {
+        try {
+            feedbackProducer.send(new FeedbackMessage(feedback.getId(), ideaId, feedback.getSource().name()));
+        } catch (RuntimeException ex) {
+            feedback.setProcessingStatus(FeedbackProcessingStatus.FAILED);
+            feedback.setLastError(ex.getMessage() == null ? "反馈入队失败" : ex.getMessage());
+            feedback.setProcessedAt(OffsetDateTime.now());
+            ideaFeedbackRepository.save(feedback);
+        }
     }
 
     private FeedbackType resolveFeedbackType(String feedbackText) {
@@ -72,7 +85,7 @@ public class FeedbackService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JacksonException ex) {
-            throw new IllegalStateException("Failed to serialize feedback data", ex);
+            throw new IllegalStateException("反馈数据序列化失败", ex);
         }
     }
 }

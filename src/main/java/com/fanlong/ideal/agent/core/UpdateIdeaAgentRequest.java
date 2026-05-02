@@ -19,7 +19,10 @@ public record UpdateIdeaAgentRequest(
         List<String> missingContext,
         List<String> clarifyingQuestions,
         NextStepResult nextStep,
+        CurrentNodeResult currentNode,
+        List<NodeTaskResult> tasks,
         List<String> blockers,
+        String feedbackSource,
         String feedbackText
 ) {
 }

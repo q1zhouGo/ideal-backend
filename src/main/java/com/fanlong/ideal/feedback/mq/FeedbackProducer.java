@@ -41,7 +41,7 @@ public class FeedbackProducer {
             Message message = new Message(topic, "feedback", feedbackMessage.feedbackId().toString(), body);
             producer().send(message);
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to send feedback message", ex);
+            throw new IllegalStateException("反馈消息发送失败", ex);
         }
     }
 

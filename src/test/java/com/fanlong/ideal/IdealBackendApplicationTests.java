@@ -11,6 +11,8 @@ import com.fanlong.ideal.idea.CreateIdeaRequest;
 import com.fanlong.ideal.idea.IdeaResponse;
 import com.fanlong.ideal.idea.IdeaService;
 import com.fanlong.ideal.idea.IdeaStatus;
+import com.fanlong.ideal.node.IdeaNodeTaskRepository;
+import com.fanlong.ideal.node.IdeaNodeTaskStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -48,6 +50,9 @@ class IdealBackendApplicationTests {
     @Autowired
     private AgentRunRepository agentRunRepository;
 
+    @Autowired
+    private IdeaNodeTaskRepository ideaNodeTaskRepository;
+
     @Test
     void contextLoads() {
     }
@@ -70,6 +75,7 @@ class IdealBackendApplicationTests {
         assertThat(created.nextStep().title()).isNotBlank();
         assertThat(created.nextStep().description()).isNotBlank();
         assertThat(created.nextStep().completionCriteria()).isNotBlank();
+        assertThat(created.activeNode()).isNull();
 
         assertThat(ideaService.listIdeas(userId))
                 .anyMatch(item -> item.id().equals(created.id()));
@@ -94,7 +100,8 @@ class IdealBackendApplicationTests {
                 .andExpect(jsonPath("$.data.user_id").value("test-user-api"))
                 .andExpect(jsonPath("$.data.status").value("Clarifying"))
                 .andExpect(jsonPath("$.data.next_step.title").isNotEmpty())
-                .andExpect(jsonPath("$.data.next_step.completion_criteria").isNotEmpty());
+                .andExpect(jsonPath("$.data.next_step.completion_criteria").isNotEmpty())
+                .andExpect(jsonPath("$.data.active_node").doesNotExist());
     }
 
     @Test
@@ -134,6 +141,8 @@ class IdealBackendApplicationTests {
         IdeaResponse updated = ideaService.getIdea(created.id());
         assertThat(updated.status()).isEqualTo(IdeaStatus.Progressing);
         assertThat(updated.completionScore()).isEqualTo(40);
+        assertThat(updated.activeNode()).isNotNull();
+        assertThat(updated.activeNode().tasks()).isNotEmpty();
 
         assertThat(ideaHistoryRepository.findAll())
                 .anyMatch(history -> history.getIdea().getId().equals(created.id())
@@ -145,5 +154,92 @@ class IdealBackendApplicationTests {
                         && run.getIdea().getId().equals(created.id())
                         && run.getRunType().equals("UPDATE_IDEA")
                         && run.getStatus().equals("SUCCESS"));
+    }
+
+    @Test
+    @Transactional
+    void feedbackWithClarifyingQuestionsClearsActiveNode() throws Exception {
+        IdeaResponse created = ideaService.createIdea(new CreateIdeaRequest(
+                "test-user-clarify-node",
+                "无需澄清 Prepare a product demo"
+        ));
+        assertThat(created.clarifyingQuestions()).isEmpty();
+        assertThat(created.activeNode()).isNotNull();
+
+        mockMvc.perform(post("/api/ideas/{id}/feedbacks", created.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "user_id": "test-user-clarify-node",
+                                  "feedback_text": "我卡住了，不知道下一步要确认什么"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        var feedback = ideaFeedbackRepository.findAll().stream()
+                .filter(item -> item.getIdea().getId().equals(created.id()))
+                .filter(item -> item.getContent().contains("卡住"))
+                .findFirst()
+                .orElseThrow();
+        feedbackProcessor.processFeedback(feedback.getId());
+
+        IdeaResponse updated = ideaService.getIdea(created.id());
+        assertThat(updated.status()).isEqualTo(IdeaStatus.Blocked);
+        assertThat(updated.clarifyingQuestions()).isNotEmpty();
+        assertThat(updated.activeNode()).isNull();
+    }
+
+    @Test
+    @Transactional
+    void completeTaskApiMarksTaskDoneAndQueuesFeedback() throws Exception {
+        IdeaResponse created = ideaService.createIdea(new CreateIdeaRequest(
+                "test-user-task",
+                "Prepare a product demo"
+        ));
+        mockMvc.perform(post("/api/ideas/{id}/feedbacks", created.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "user_id": "test-user-task",
+                                  "feedback_text": "目标、受众和优先级已经明确，可以开始推进"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        var setupFeedback = ideaFeedbackRepository.findAll().stream()
+                .filter(item -> item.getIdea().getId().equals(created.id()))
+                .filter(item -> item.getContent().contains("可以开始推进"))
+                .findFirst()
+                .orElseThrow();
+        feedbackProcessor.processFeedback(setupFeedback.getId());
+
+        IdeaResponse ready = ideaService.getIdea(created.id());
+        assertThat(ready.clarifyingQuestions()).isEmpty();
+        assertThat(ready.activeNode()).isNotNull();
+        Long taskId = ready.activeNode().tasks().getFirst().id();
+
+        mockMvc.perform(post("/api/ideas/{ideaId}/tasks/{taskId}/complete", created.id(), taskId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.idea_id").value(created.id()))
+                .andExpect(jsonPath("$.data.task_id").value(taskId))
+                .andExpect(jsonPath("$.data.task_status").value("DONE"))
+                .andExpect(jsonPath("$.data.feedback_id").isNumber())
+                .andExpect(jsonPath("$.data.processing_status").value("PENDING"));
+
+        var task = ideaNodeTaskRepository.findById(taskId).orElseThrow();
+        assertThat(task.getStatus()).isEqualTo(IdeaNodeTaskStatus.DONE);
+        assertThat(task.getCompletedAt()).isNotNull();
+
+        var feedback = ideaFeedbackRepository.findAll().stream()
+                .filter(item -> item.getIdea().getId().equals(created.id()))
+                .filter(item -> item.getSource().name().equals("TASK_COMPLETED"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(feedback.getProcessingStatus()).isEqualTo(FeedbackProcessingStatus.PENDING);
+
+        var result = feedbackProcessor.processFeedback(feedback.getId());
+        assertThat(result.shouldRetry()).isFalse();
+        assertThat(ideaService.getIdea(created.id()).activeNode().tasks()).isNotEmpty();
     }
 }

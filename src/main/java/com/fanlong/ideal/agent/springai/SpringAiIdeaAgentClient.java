@@ -1,12 +1,13 @@
 package com.fanlong.ideal.agent.springai;
 
+import com.fanlong.ideal.agent.core.CurrentNodeResult;
 import com.fanlong.ideal.agent.AgentRunRecorder;
 import com.fanlong.ideal.agent.AgentRunRecorder.AgentRunRecord;
 import com.fanlong.ideal.agent.core.CreateIdeaAgentRequest;
 import com.fanlong.ideal.agent.core.IdeaAgentClient;
 import com.fanlong.ideal.agent.core.IdeaAgentException;
 import com.fanlong.ideal.agent.core.IdeaAgentResult;
-import com.fanlong.ideal.agent.core.NextStepResult;
+import com.fanlong.ideal.agent.core.NodeTaskResult;
 import com.fanlong.ideal.agent.core.UpdateIdeaAgentRequest;
 import com.fanlong.ideal.agent.prompt.IdeaPromptBuilder;
 import com.fanlong.ideal.idea.IdeaStatus;
@@ -98,7 +99,10 @@ public class SpringAiIdeaAgentClient implements IdeaAgentClient {
         input.put("missing_context", request.missingContext());
         input.put("clarifying_questions", request.clarifyingQuestions());
         input.put("next_step", request.nextStep());
+        input.put("current_node", request.currentNode());
+        input.put("tasks", request.tasks());
         input.put("blockers", request.blockers());
+        input.put("feedback_source", request.feedbackSource());
         input.put("feedback_text", request.feedbackText());
         return execute("UPDATE_IDEA", request.ideaId(), input, promptBuilder.updateIdeaPrompt(toJson(input)));
     }
@@ -196,12 +200,25 @@ public class SpringAiIdeaAgentClient implements IdeaAgentClient {
         if (questions.size() > 3) {
             throw new IdeaAgentException("clarifying_questions must contain at most 3 items");
         }
-        NextStepResult nextStep = result.nextStep();
-        if (nextStep == null) {
-            throw new IdeaAgentException("next_step is required");
+        boolean needsClarification = questions.stream().anyMatch(question -> question != null && !question.isBlank());
+        if (needsClarification) {
+            return;
         }
-        requireText(nextStep.title(), "next_step.title");
-        requireText(nextStep.completionCriteria(), "next_step.completion_criteria");
+
+        CurrentNodeResult currentNode = result.currentNode();
+        if (currentNode == null) {
+            throw new IdeaAgentException("current_node is required when clarifying_questions is empty");
+        }
+        requireText(currentNode.title(), "current_node.title");
+        requireText(currentNode.completionCriteria(), "current_node.completion_criteria");
+
+        List<NodeTaskResult> tasks = result.tasks() == null ? List.of() : result.tasks();
+        if (tasks.size() > 5) {
+            throw new IdeaAgentException("tasks must contain at most 5 items");
+        }
+        for (NodeTaskResult task : tasks) {
+            requireText(task.title(), "tasks.title");
+        }
 
         IdeaStatus.valueOf(result.status().name());
         IdeaType.valueOf(result.ideaType().name());

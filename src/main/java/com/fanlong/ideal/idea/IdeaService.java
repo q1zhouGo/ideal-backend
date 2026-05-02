@@ -5,6 +5,9 @@ import com.fanlong.ideal.agent.core.IdeaAgentClient;
 import com.fanlong.ideal.agent.core.IdeaAgentException;
 import com.fanlong.ideal.agent.core.IdeaAgentResult;
 import com.fanlong.ideal.agent.core.NextStepResult;
+import com.fanlong.ideal.feedback.FeedbackProcessingStatus;
+import com.fanlong.ideal.feedback.IdeaFeedbackRepository;
+import com.fanlong.ideal.node.IdeaNodeLifecycleService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -24,11 +27,21 @@ public class IdeaService {
 
     private final IdeaRepository ideaRepository;
     private final IdeaAgentClient ideaAgentClient;
+    private final IdeaNodeLifecycleService ideaNodeLifecycleService;
+    private final IdeaFeedbackRepository ideaFeedbackRepository;
     private final ObjectMapper objectMapper;
 
-    public IdeaService(IdeaRepository ideaRepository, IdeaAgentClient ideaAgentClient, ObjectMapper objectMapper) {
+    public IdeaService(
+            IdeaRepository ideaRepository,
+            IdeaAgentClient ideaAgentClient,
+            IdeaNodeLifecycleService ideaNodeLifecycleService,
+            IdeaFeedbackRepository ideaFeedbackRepository,
+            ObjectMapper objectMapper
+    ) {
         this.ideaRepository = ideaRepository;
         this.ideaAgentClient = ideaAgentClient;
+        this.ideaNodeLifecycleService = ideaNodeLifecycleService;
+        this.ideaFeedbackRepository = ideaFeedbackRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -57,16 +70,11 @@ public class IdeaService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
         }
 
-        capturedIdea.setTitle(result.title());
-        capturedIdea.setDescription(result.summary());
-        capturedIdea.setType(result.ideaType());
-        capturedIdea.setStatus(result.status());
-        capturedIdea.setCompletionScore(result.completionScore());
-        capturedIdea.setContextJson(toJson(contextMap(result)));
-        capturedIdea.setClarifyingQuestionsJson(toJson(result.clarifyingQuestions()));
-        capturedIdea.setNextStepJson(toJson(result.nextStep()));
+        applyAgentResult(capturedIdea, result);
+        IdeaEntity savedIdea = ideaRepository.save(capturedIdea);
+        ideaNodeLifecycleService.replaceActiveNode(savedIdea, result);
 
-        return toResponse(ideaRepository.save(capturedIdea));
+        return toResponse(savedIdea);
     }
 
     public List<IdeaListItemResponse> listIdeas(String userId) {
@@ -78,7 +86,7 @@ public class IdeaService {
     public IdeaResponse getIdea(Long id) {
         return ideaRepository.findById(id)
                 .map(this::toResponse)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Idea not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "idea 不存在"));
     }
 
     public IdeaResponse toResponse(IdeaEntity entity) {
@@ -100,6 +108,8 @@ public class IdeaService {
                 stringListValue(context, "missing_context"),
                 readClarifyingQuestions(entity.getClarifyingQuestionsJson()),
                 readNextStep(entity.getNextStepJson()),
+                ideaNodeLifecycleService.toActiveNodeResponse(entity.getId()),
+                latestProcessingStatus(entity.getId()),
                 stringListValue(context, "blockers"),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
@@ -123,6 +133,17 @@ public class IdeaService {
         );
     }
 
+    public void applyAgentResult(IdeaEntity idea, IdeaAgentResult result) {
+        idea.setTitle(result.title());
+        idea.setDescription(result.summary());
+        idea.setType(result.ideaType());
+        idea.setStatus(result.status());
+        idea.setCompletionScore(result.completionScore());
+        idea.setContextJson(toJson(contextMap(result)));
+        idea.setClarifyingQuestionsJson(toJson(result.clarifyingQuestions()));
+        idea.setNextStepJson(toJson(nextStepOrEmpty(result)));
+    }
+
     public Map<String, Object> readContext(String json) {
         try {
             if (json == null || json.isBlank()) {
@@ -144,10 +165,33 @@ public class IdeaService {
 
     private NextStepResult readNextStep(String json) {
         try {
+            if (json == null || json.isBlank()) {
+                return null;
+            }
             return objectMapper.readValue(json, NextStepResult.class);
         } catch (JacksonException ex) {
             throw new IllegalStateException("Invalid next step JSON", ex);
         }
+    }
+
+    private FeedbackProcessingStatus latestProcessingStatus(Long ideaId) {
+        return ideaFeedbackRepository.findFirstByIdeaIdOrderByCreatedAtDesc(ideaId)
+                .map(feedback -> feedback.getProcessingStatus())
+                .orElse(null);
+    }
+
+    private Object nextStepOrEmpty(IdeaAgentResult result) {
+        if (result.nextStep() != null) {
+            return result.nextStep();
+        }
+        if (result.currentNode() == null) {
+            return Map.of();
+        }
+        return Map.of(
+                "title", safe(result.currentNode().title()),
+                "description", safe(result.currentNode().description()),
+                "completion_criteria", safe(result.currentNode().completionCriteria())
+        );
     }
 
     private Map<String, Object> contextMap(IdeaAgentResult result) {
@@ -196,7 +240,7 @@ public class IdeaService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JacksonException ex) {
-            throw new IllegalStateException("Failed to serialize idea data", ex);
+            throw new IllegalStateException("idea 数据序列化失败", ex);
         }
     }
 }

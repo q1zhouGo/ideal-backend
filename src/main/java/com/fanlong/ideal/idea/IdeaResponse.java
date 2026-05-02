@@ -2,6 +2,8 @@ package com.fanlong.ideal.idea;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fanlong.ideal.agent.core.NextStepResult;
+import com.fanlong.ideal.feedback.FeedbackProcessingStatus;
+import com.fanlong.ideal.node.IdeaNodeResponse;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -31,6 +33,10 @@ public record IdeaResponse(
         List<String> clarifyingQuestions,
         @JsonProperty("next_step")
         NextStepResult nextStep,
+        @JsonProperty("active_node")
+        IdeaNodeResponse activeNode,
+        @JsonProperty("latest_processing_status")
+        FeedbackProcessingStatus latestProcessingStatus,
         List<String> blockers,
         @JsonProperty("created_at")
         OffsetDateTime createdAt,
