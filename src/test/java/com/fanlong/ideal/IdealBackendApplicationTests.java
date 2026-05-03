@@ -2,17 +2,17 @@ package com.fanlong.ideal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fanlong.ideal.agent.AgentRunRepository;
-import com.fanlong.ideal.feedback.FeedbackProcessingStatus;
-import com.fanlong.ideal.feedback.FeedbackProcessor;
-import com.fanlong.ideal.feedback.IdeaFeedbackRepository;
-import com.fanlong.ideal.history.IdeaHistoryRepository;
-import com.fanlong.ideal.idea.CreateIdeaRequest;
-import com.fanlong.ideal.idea.IdeaResponse;
-import com.fanlong.ideal.idea.IdeaService;
-import com.fanlong.ideal.idea.IdeaStatus;
-import com.fanlong.ideal.node.IdeaNodeTaskRepository;
-import com.fanlong.ideal.node.IdeaNodeTaskStatus;
+import com.fanlong.ideal.infrastructure.persistence.repository.AgentRunRepository;
+import com.fanlong.ideal.domain.enums.FeedbackProcessingStatus;
+import com.fanlong.ideal.application.service.FeedbackProcessor;
+import com.fanlong.ideal.infrastructure.persistence.repository.IdeaFeedbackRepository;
+import com.fanlong.ideal.infrastructure.persistence.repository.IdeaHistoryRepository;
+import com.fanlong.ideal.interfaces.web.request.CreateIdeaRequest;
+import com.fanlong.ideal.interfaces.web.response.IdeaResponse;
+import com.fanlong.ideal.application.service.IdeaService;
+import com.fanlong.ideal.domain.enums.IdeaStatus;
+import com.fanlong.ideal.infrastructure.persistence.repository.IdeaNodeTaskRepository;
+import com.fanlong.ideal.domain.enums.IdeaNodeTaskStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;

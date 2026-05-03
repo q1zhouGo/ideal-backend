@@ -1,7 +1,7 @@
 package com.fanlong.ideal;
 
-import com.fanlong.ideal.agent.core.IdeaAgentClient;
-import com.fanlong.ideal.agent.springai.SpringAiIdeaAgentClient;
+import com.fanlong.ideal.infrastructure.llm.client.IdeaAgentClient;
+import com.fanlong.ideal.infrastructure.llm.springai.SpringAiIdeaAgentClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
