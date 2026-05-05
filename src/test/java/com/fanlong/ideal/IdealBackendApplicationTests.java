@@ -191,7 +191,7 @@ class IdealBackendApplicationTests {
 
     @Test
     @Transactional
-    void completeTaskApiMarksTaskDoneAndQueuesFeedback() throws Exception {
+    void completeTaskApiOnlyQueuesFeedbackAfterLastTaskDone() throws Exception {
         IdeaResponse created = ideaService.createIdea(new CreateIdeaRequest(
                 "test-user-task",
                 "Prepare a product demo"
@@ -216,7 +216,10 @@ class IdealBackendApplicationTests {
         IdeaResponse ready = ideaService.getIdea(created.id());
         assertThat(ready.clarifyingQuestions()).isEmpty();
         assertThat(ready.activeNode()).isNotNull();
+        assertThat(ready.activeNode().tasks()).hasSizeGreaterThan(1);
+        Long nodeId = ready.activeNode().id();
         Long taskId = ready.activeNode().tasks().getFirst().id();
+        int feedbackCountBeforeTaskComplete = ideaFeedbackRepository.findAll().size();
 
         mockMvc.perform(post("/api/ideas/{ideaId}/tasks/{taskId}/complete", created.id(), taskId))
                 .andExpect(status().isOk())
@@ -224,16 +227,28 @@ class IdealBackendApplicationTests {
                 .andExpect(jsonPath("$.data.idea_id").value(created.id()))
                 .andExpect(jsonPath("$.data.task_id").value(taskId))
                 .andExpect(jsonPath("$.data.task_status").value("DONE"))
-                .andExpect(jsonPath("$.data.feedback_id").isNumber())
-                .andExpect(jsonPath("$.data.processing_status").value("PENDING"));
+                .andExpect(jsonPath("$.data.processing_status").value("SUCCESS"));
 
         var task = ideaNodeTaskRepository.findById(taskId).orElseThrow();
         assertThat(task.getStatus()).isEqualTo(IdeaNodeTaskStatus.DONE);
         assertThat(task.getCompletedAt()).isNotNull();
+        assertThat(ideaFeedbackRepository.findAll()).hasSize(feedbackCountBeforeTaskComplete);
+
+        mockMvc.perform(post("/api/ideas/{ideaId}/nodes/{nodeId}/next", created.id(), nodeId))
+                .andExpect(status().isBadRequest());
+
+        for (int index = 1; index < ready.activeNode().tasks().size(); index += 1) {
+            Long remainingTaskId = ready.activeNode().tasks().get(index).id();
+            boolean isLastTask = index == ready.activeNode().tasks().size() - 1;
+            mockMvc.perform(post("/api/ideas/{ideaId}/tasks/{taskId}/complete", created.id(), remainingTaskId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.task_status").value("DONE"))
+                    .andExpect(jsonPath("$.data.processing_status").value(isLastTask ? "PENDING" : "SUCCESS"));
+        }
 
         var feedback = ideaFeedbackRepository.findAll().stream()
                 .filter(item -> item.getIdea().getId().equals(created.id()))
-                .filter(item -> item.getSource().name().equals("TASK_COMPLETED"))
+                .filter(item -> item.getSource().name().equals("NODE_COMPLETED"))
                 .findFirst()
                 .orElseThrow();
         assertThat(feedback.getProcessingStatus()).isEqualTo(FeedbackProcessingStatus.PENDING);

@@ -10,6 +10,8 @@ public interface IdeaNodeRepository extends JpaRepository<IdeaNodeEntity, Long> 
 
     Optional<IdeaNodeEntity> findFirstByIdeaIdAndStatusOrderByOrderIndexDescIdDesc(Long ideaId, IdeaNodeStatus status);
 
+    Optional<IdeaNodeEntity> findByIdAndIdeaId(Long id, Long ideaId);
+
     List<IdeaNodeEntity> findByIdeaIdAndStatus(Long ideaId, IdeaNodeStatus status);
 
     long countByIdeaId(Long ideaId);

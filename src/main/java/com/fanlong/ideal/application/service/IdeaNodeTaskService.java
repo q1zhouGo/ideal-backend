@@ -3,14 +3,19 @@ package com.fanlong.ideal.application.service;
 import com.fanlong.ideal.domain.enums.FeedbackProcessingStatus;
 import com.fanlong.ideal.domain.enums.FeedbackSource;
 import com.fanlong.ideal.domain.enums.FeedbackType;
+import com.fanlong.ideal.domain.enums.IdeaNodeStatus;
 import com.fanlong.ideal.domain.enums.IdeaNodeTaskStatus;
 import com.fanlong.ideal.infrastructure.persistence.entity.IdeaFeedbackEntity;
+import com.fanlong.ideal.infrastructure.persistence.entity.IdeaNodeEntity;
 import com.fanlong.ideal.infrastructure.persistence.entity.IdeaNodeTaskEntity;
 import com.fanlong.ideal.infrastructure.persistence.repository.IdeaFeedbackRepository;
+import com.fanlong.ideal.infrastructure.persistence.repository.IdeaNodeRepository;
 import com.fanlong.ideal.infrastructure.persistence.repository.IdeaNodeTaskRepository;
 import com.fanlong.ideal.infrastructure.persistence.repository.IdeaRepository;
+import com.fanlong.ideal.interfaces.web.response.FeedbackResponse;
 import com.fanlong.ideal.interfaces.web.response.TaskCompleteResponse;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 public class IdeaNodeTaskService {
 
     private final IdeaRepository ideaRepository;
+    private final IdeaNodeRepository ideaNodeRepository;
     private final IdeaNodeTaskRepository ideaNodeTaskRepository;
     private final IdeaFeedbackRepository ideaFeedbackRepository;
     private final FeedbackService feedbackService;
@@ -30,12 +36,14 @@ public class IdeaNodeTaskService {
 
     public IdeaNodeTaskService(
             IdeaRepository ideaRepository,
+            IdeaNodeRepository ideaNodeRepository,
             IdeaNodeTaskRepository ideaNodeTaskRepository,
             IdeaFeedbackRepository ideaFeedbackRepository,
             FeedbackService feedbackService,
             ObjectMapper objectMapper
     ) {
         this.ideaRepository = ideaRepository;
+        this.ideaNodeRepository = ideaNodeRepository;
         this.ideaNodeTaskRepository = ideaNodeTaskRepository;
         this.ideaFeedbackRepository = ideaFeedbackRepository;
         this.feedbackService = feedbackService;
@@ -57,31 +65,69 @@ public class IdeaNodeTaskService {
         task.setCompletedAt(OffsetDateTime.now());
         ideaNodeTaskRepository.save(task);
 
-        IdeaFeedbackEntity feedback = new IdeaFeedbackEntity();
-        feedback.setIdea(idea);
-        feedback.setUserId(idea.getUserId());
-        feedback.setType(FeedbackType.completed_step);
-        feedback.setSource(FeedbackSource.TASK_COMPLETED);
-        feedback.setContent("我完成了节点任务：" + task.getTitle());
-        feedback.setPayloadJson(toJson(Map.of(
-                "feedback_text", feedback.getContent(),
-                "source", FeedbackSource.TASK_COMPLETED.name(),
-                "task_id", task.getId(),
-                "node_id", task.getNode().getId()
-        )));
-        feedback.setProcessingStatus(FeedbackProcessingStatus.PENDING);
-        feedback.setRetryCount(0);
-        IdeaFeedbackEntity savedFeedback = ideaFeedbackRepository.saveAndFlush(feedback);
+        List<IdeaNodeTaskEntity> tasks = ideaNodeTaskRepository.findByNodeIdOrderByOrderIndexAscIdAsc(task.getNode().getId());
+        boolean allDone = !tasks.isEmpty() && tasks.stream()
+                .allMatch(item -> item.getStatus() == IdeaNodeTaskStatus.DONE);
+        if (!allDone) {
+            return new TaskCompleteResponse(ideaId, taskId, task.getStatus(), null, FeedbackProcessingStatus.SUCCESS);
+        }
 
-        feedbackService.enqueue(savedFeedback, ideaId);
+        IdeaFeedbackEntity feedback = createNodeCompletedFeedback(idea, task.getNode());
+        feedbackService.enqueue(feedback, ideaId);
 
         return new TaskCompleteResponse(
                 ideaId,
                 taskId,
                 task.getStatus(),
-                savedFeedback.getId(),
-                savedFeedback.getProcessingStatus()
+                feedback.getId(),
+                feedback.getProcessingStatus()
         );
+    }
+
+    @Transactional
+    public FeedbackResponse requestNextNode(Long ideaId, Long nodeId) {
+        var idea = ideaRepository.findById(ideaId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "idea 不存在"));
+        IdeaNodeEntity node = ideaNodeRepository.findByIdAndIdeaId(nodeId, ideaId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "节点不存在"));
+        if (node.getStatus() != IdeaNodeStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "只能为当前推进节点生成下一节点");
+        }
+        List<IdeaNodeTaskEntity> tasks = ideaNodeTaskRepository.findByNodeIdOrderByOrderIndexAscIdAsc(node.getId());
+        if (tasks.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前节点没有待办事项，无法确认完成");
+        }
+        boolean allDone = tasks.stream()
+                .allMatch(task -> task.getStatus() == IdeaNodeTaskStatus.DONE);
+        if (!allDone) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前节点仍有未完成任务");
+        }
+
+        IdeaFeedbackEntity savedFeedback = createNodeCompletedFeedback(idea, node);
+
+        feedbackService.enqueue(savedFeedback, ideaId);
+
+        return new FeedbackResponse(savedFeedback.getId(), ideaId, savedFeedback.getProcessingStatus());
+    }
+
+    private IdeaFeedbackEntity createNodeCompletedFeedback(
+            com.fanlong.ideal.infrastructure.persistence.entity.IdeaEntity idea,
+            IdeaNodeEntity node
+    ) {
+        IdeaFeedbackEntity feedback = new IdeaFeedbackEntity();
+        feedback.setIdea(idea);
+        feedback.setUserId(idea.getUserId());
+        feedback.setType(FeedbackType.completed_step);
+        feedback.setSource(FeedbackSource.NODE_COMPLETED);
+        feedback.setContent("当前推进节点的所有待办事项已完成，请根据完成情况生成下一推进节点。");
+        feedback.setPayloadJson(toJson(Map.of(
+                "feedback_text", feedback.getContent(),
+                "source", FeedbackSource.NODE_COMPLETED.name(),
+                "node_id", node.getId()
+        )));
+        feedback.setProcessingStatus(FeedbackProcessingStatus.PENDING);
+        feedback.setRetryCount(0);
+        return ideaFeedbackRepository.saveAndFlush(feedback);
     }
 
     private String toJson(Object value) {
