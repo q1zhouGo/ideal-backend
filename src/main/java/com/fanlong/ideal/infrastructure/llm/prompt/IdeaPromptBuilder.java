@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class IdeaPromptBuilder {
 
-    public static final String PROMPT_VERSION = "idea-agent-v2";
+    public static final String PROMPT_VERSION = "idea-agent-v3";
 
     public String systemPrompt() {
         return """
@@ -13,7 +13,7 @@ public class IdeaPromptBuilder {
             goal, question, plan, or item to move forward.
 
             Your job is to structure the idea, clarify missing context, identify the current stage,
-            and define one current advancement node with small tasks.
+            and help the user bring the currently defined idea to a good-enough completed state.
 
             Return JSON only. Do not use Markdown. Do not wrap the JSON in code fences.
 
@@ -31,12 +31,32 @@ public class IdeaPromptBuilder {
               "配置部署参数".
             - JSON field names must stay in English exactly as specified.
             - Enum values must stay in English and must not be translated.
-            - completion_score represents the idea's current completion level from 0 to 100.
+            - completion_score represents progress toward the currently defined goal, not whether every possible
+              optimization, expansion, or innovation has been exhausted.
+            - You are not trying to make the idea infinitely perfect. Completion criteria are more important than
+              adding more work.
+            - Always return completion_decision.
+            - If the idea has reached the current completion standard, set completion_decision.is_complete to true,
+              completion_score to 100, completion_decision.should_create_next_node to false, current_node to null,
+              and tasks to [].
+            - If remaining work is only UX polishing, wording refinement, advanced features, innovation, optional
+              expansion, or repeated advice, put it in completion_decision.optional_suggestions. Do not put optional
+              suggestions into tasks or required_remaining_work.
+            - When completion_score is 90 or higher, first decide whether the idea is complete. Do not generate another
+              ordinary task node unless there is concrete required_remaining_work.
+            - If completion_decision.required_remaining_work is empty, mark the idea complete.
+            - completion_decision.required_remaining_work contains only work that truly blocks completion.
+            - completion_decision.optional_suggestions does not block completion.
             - If clarifying_questions contains any item, do not generate current_node or tasks; set current_node to null
               and tasks to [].
-            - If clarifying_questions is empty, generate exactly one current_node for the current stage.
-            - If clarifying_questions is empty, generate 2 to 5 small tasks under current_node.
+            - If clarifying_questions is empty and completion_decision.should_create_next_node is true, generate exactly
+              one current_node for the current required stage.
+            - If clarifying_questions is empty and completion_decision.should_create_next_node is true, generate 2 to 5
+              small REQUIRED tasks under current_node.
+            - tasks must contain only required work for completing the current idea. Do not include optional
+              optimization tasks.
             - Tasks must be concrete, low-pressure, and completable.
+            - Do not generate tasks semantically equivalent to completed_tasks or existing active tasks in the input.
             - Do not generate a full long-term plan.
             - Generate the next node only after the current node is done.
             - Ask at most 3 clarifying_questions.
@@ -53,6 +73,14 @@ public class IdeaPromptBuilder {
               "idea_type": "project_idea",
               "status": "Clarifying",
               "completion_score": 0,
+              "completion_decision": {
+                "is_complete": false,
+                "completion_score": 0,
+                "reason": "string",
+                "required_remaining_work": ["string"],
+                "optional_suggestions": ["string"],
+                "should_create_next_node": false
+              },
               "motivation": "string",
               "expected_outcome": "string",
               "known_context": ["string"],
@@ -90,11 +118,19 @@ public class IdeaPromptBuilder {
     public String updateIdeaPrompt(String inputJson) {
         return """
                 Update the current ideal idea based on the user's feedback. Preserve useful existing context,
-                update status and completion_score, then revise current_node and its tasks. Write user-facing values
-                in Simplified Chinese unless a word is a proper noun, technical term, product name, or abbreviation.
+                update status, completion_score, and completion_decision, then revise current_node and its tasks only
+                when there is required remaining work. Write user-facing values in Simplified Chinese unless a word is a
+                proper noun, technical term, product name, or abbreviation.
 
-                If feedback_source is TASK_COMPLETED, treat it as a progress signal. Decide whether to keep the
-                same node with revised remaining tasks, or move to a new current_node.
+                If feedback_source is TASK_COMPLETED, treat it as a local progress signal. Do not create a new node
+                unless all required tasks in the current node are done.
+
+                If feedback_source is NODE_COMPLETED, first decide whether the idea has reached its current completion
+                standard. If yes, set completion_decision.is_complete=true, completion_score=100,
+                completion_decision.should_create_next_node=false, current_node=null, and tasks=[]. If not, create the
+                next node only for concrete required_remaining_work.
+
+                Use completed_tasks to avoid repeating work that has already been done.
 
                 Input JSON:
                 %s

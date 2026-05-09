@@ -9,5 +9,7 @@ public interface IdeaNodeTaskRepository extends JpaRepository<IdeaNodeTaskEntity
 
     List<IdeaNodeTaskEntity> findByNodeIdOrderByOrderIndexAscIdAsc(Long nodeId);
 
+    List<IdeaNodeTaskEntity> findByIdeaIdOrderByCreatedAtDescIdDesc(Long ideaId);
+
     Optional<IdeaNodeTaskEntity> findByIdAndIdeaId(Long id, Long ideaId);
 }

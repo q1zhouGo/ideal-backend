@@ -13,6 +13,8 @@ public record IdeaAgentResult(
         IdeaStatus status,
         @JsonProperty("completion_score")
         int completionScore,
+        @JsonProperty("completion_decision")
+        CompletionDecisionResult completionDecision,
         String motivation,
         @JsonProperty("expected_outcome")
         String expectedOutcome,

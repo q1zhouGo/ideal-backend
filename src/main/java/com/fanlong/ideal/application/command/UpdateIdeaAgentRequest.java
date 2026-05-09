@@ -24,6 +24,7 @@ public record UpdateIdeaAgentRequest(
         NextStepResult nextStep,
         CurrentNodeResult currentNode,
         List<NodeTaskResult> tasks,
+        List<NodeTaskResult> completedTasks,
         List<String> blockers,
         String feedbackSource,
         String feedbackText

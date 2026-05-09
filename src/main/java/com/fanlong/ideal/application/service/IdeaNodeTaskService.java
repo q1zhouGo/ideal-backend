@@ -119,7 +119,7 @@ public class IdeaNodeTaskService {
         feedback.setUserId(idea.getUserId());
         feedback.setType(FeedbackType.completed_step);
         feedback.setSource(FeedbackSource.NODE_COMPLETED);
-        feedback.setContent("当前推进节点的所有待办事项已完成，请根据完成情况生成下一推进节点。");
+        feedback.setContent("当前推进节点的所有待办事项已完成，请先判断 idea 是否已经达到完成标准；如果仍有必要工作，再生成下一推进节点。");
         feedback.setPayloadJson(toJson(Map.of(
                 "feedback_text", feedback.getContent(),
                 "source", FeedbackSource.NODE_COMPLETED.name(),

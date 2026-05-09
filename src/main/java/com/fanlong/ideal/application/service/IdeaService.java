@@ -1,6 +1,7 @@
 package com.fanlong.ideal.application.service;
 
 import com.fanlong.ideal.application.command.CreateIdeaAgentRequest;
+import com.fanlong.ideal.application.result.CompletionDecisionResult;
 import com.fanlong.ideal.application.result.IdeaAgentResult;
 import com.fanlong.ideal.application.result.NextStepResult;
 import com.fanlong.ideal.domain.enums.FeedbackProcessingStatus;
@@ -14,6 +15,7 @@ import com.fanlong.ideal.infrastructure.persistence.repository.IdeaRepository;
 import com.fanlong.ideal.interfaces.web.request.CreateIdeaRequest;
 import com.fanlong.ideal.interfaces.web.response.IdeaListItemResponse;
 import com.fanlong.ideal.interfaces.web.response.IdeaResponse;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -117,6 +119,7 @@ public class IdeaService {
                 ideaNodeLifecycleService.toActiveNodeResponse(entity.getId()),
                 latestProcessingStatus(entity.getId()),
                 stringListValue(context, "blockers"),
+                stringListValue(context, "optional_suggestions"),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
                 entity.getArchivedAt()
@@ -143,11 +146,12 @@ public class IdeaService {
         idea.setTitle(result.title());
         idea.setDescription(result.summary());
         idea.setType(result.ideaType());
-        idea.setStatus(result.status());
-        idea.setCompletionScore(result.completionScore());
+        boolean complete = shouldMarkComplete(result);
+        idea.setStatus(complete ? IdeaStatus.Completed : result.status());
+        idea.setCompletionScore(complete ? 100 : completionScore(result));
         idea.setContextJson(toJson(contextMap(result)));
-        idea.setClarifyingQuestionsJson(toJson(result.clarifyingQuestions()));
-        idea.setNextStepJson(toJson(nextStepOrEmpty(result)));
+        idea.setClarifyingQuestionsJson(toJson(complete ? List.of() : result.clarifyingQuestions()));
+        idea.setNextStepJson(toJson(complete ? Map.of() : nextStepOrEmpty(result)));
     }
 
     public Map<String, Object> readContext(String json) {
@@ -201,13 +205,42 @@ public class IdeaService {
     }
 
     private Map<String, Object> contextMap(IdeaAgentResult result) {
-        return Map.of(
-                "motivation", safe(result.motivation()),
-                "expected_outcome", safe(result.expectedOutcome()),
-                "known_context", safeList(result.knownContext()),
-                "missing_context", safeList(result.missingContext()),
-                "blockers", result.blockers() == null ? List.of() : result.blockers()
-        );
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("motivation", safe(result.motivation()));
+        context.put("expected_outcome", safe(result.expectedOutcome()));
+        context.put("known_context", safeList(result.knownContext()));
+        context.put("missing_context", shouldMarkComplete(result) ? List.of() : safeList(result.missingContext()));
+        context.put("blockers", result.blockers() == null ? List.of() : result.blockers());
+        context.put("optional_suggestions", optionalSuggestions(result));
+        if (result.completionDecision() != null) {
+            context.put("completion_decision", result.completionDecision());
+        }
+        return context;
+    }
+
+    private boolean shouldMarkComplete(IdeaAgentResult result) {
+        CompletionDecisionResult decision = result.completionDecision();
+        if (decision == null) {
+            return result.status() == IdeaStatus.Completed || result.completionScore() >= 100;
+        }
+        if (decision.isComplete()) {
+            return true;
+        }
+        return safeList(decision.requiredRemainingWork()).isEmpty();
+    }
+
+    private int completionScore(IdeaAgentResult result) {
+        CompletionDecisionResult decision = result.completionDecision();
+        int score = decision == null ? result.completionScore() : decision.completionScore();
+        return Math.max(0, Math.min(100, score));
+    }
+
+    private List<String> optionalSuggestions(IdeaAgentResult result) {
+        CompletionDecisionResult decision = result.completionDecision();
+        if (decision == null) {
+            return List.of();
+        }
+        return safeList(decision.optionalSuggestions());
     }
 
     private String stringValue(Map<String, Object> context, String key) {

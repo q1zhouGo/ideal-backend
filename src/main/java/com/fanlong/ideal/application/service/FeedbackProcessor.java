@@ -106,6 +106,7 @@ public class FeedbackProcessor {
                     currentIdea.nextStep(),
                     currentNodeFor(currentIdea.activeNode()),
                     tasksFor(currentIdea.activeNode()),
+                    completedTasksFor(idea.getId()),
                     currentIdea.blockers(),
                     feedback.getSource().name(),
                     feedback.getContent()
@@ -175,6 +176,7 @@ public class FeedbackProcessor {
         input.put("next_step", currentIdea.nextStep());
         input.put("current_node", currentIdea.activeNode());
         input.put("tasks", currentIdea.activeNode() == null ? List.of() : currentIdea.activeNode().tasks());
+        input.put("completed_tasks", ideaNodeLifecycleService.recentCompletedTasks(idea.getId()));
         input.put("blockers", currentIdea.blockers());
         input.put("feedback_source", feedbackSource);
         input.put("feedback_text", feedbackText);
@@ -198,6 +200,12 @@ public class FeedbackProcessor {
             return List.of();
         }
         return activeNode.tasks().stream()
+                .map(task -> new NodeTaskResult(task.title(), task.description(), task.status()))
+                .toList();
+    }
+
+    private List<NodeTaskResult> completedTasksFor(Long ideaId) {
+        return ideaNodeLifecycleService.recentCompletedTasks(ideaId).stream()
                 .map(task -> new NodeTaskResult(task.title(), task.description(), task.status()))
                 .toList();
     }

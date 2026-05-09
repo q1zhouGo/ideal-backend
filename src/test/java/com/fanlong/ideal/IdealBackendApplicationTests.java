@@ -255,6 +255,10 @@ class IdealBackendApplicationTests {
 
         var result = feedbackProcessor.processFeedback(feedback.getId());
         assertThat(result.shouldRetry()).isFalse();
-        assertThat(ideaService.getIdea(created.id()).activeNode().tasks()).isNotEmpty();
+        IdeaResponse completed = ideaService.getIdea(created.id());
+        assertThat(completed.status()).isEqualTo(IdeaStatus.Completed);
+        assertThat(completed.completionScore()).isEqualTo(100);
+        assertThat(completed.activeNode()).isNull();
+        assertThat(completed.optionalSuggestions()).isNotEmpty();
     }
 }

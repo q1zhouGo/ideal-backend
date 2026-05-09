@@ -1,6 +1,7 @@
 package com.fanlong.ideal.infrastructure.llm.fake;
 
 import com.fanlong.ideal.application.command.CreateIdeaAgentRequest;
+import com.fanlong.ideal.application.result.CompletionDecisionResult;
 import com.fanlong.ideal.application.result.CurrentNodeResult;
 import com.fanlong.ideal.infrastructure.llm.client.IdeaAgentClient;
 import com.fanlong.ideal.application.result.IdeaAgentResult;
@@ -32,6 +33,9 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
                 IdeaType.project_idea,
                 status,
                 25,
+                readyToPlan
+                        ? incompleteDecision(25, List.of("完成当前推进节点"), true)
+                        : incompleteDecision(25, List.of("补充关键澄清信息"), false),
                 "把碎片想法整理清楚，让它更容易被推进。",
                 "明确一个可以低压力尝试的当前推进节点。",
                 List.of("用户输入了原始 idea：" + rawInput),
@@ -56,10 +60,10 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
         int completionScore = Math.min(100, request.currentCompletionScore() + 15);
         String reason = "已根据用户反馈更新。";
 
-        if (feedbackText.contains("完成整个") || feedbackText.contains("结束")) {
+        if ("NODE_COMPLETED".equals(request.feedbackSource()) || feedbackText.contains("完成整个") || feedbackText.contains("结束")) {
             status = IdeaStatus.Completed;
-            completionScore = Math.max(90, completionScore);
-            reason = "用户表示整个 idea 已完成。";
+            completionScore = 100;
+            reason = "当前推进节点完成后，已达到 idea 的本轮完成标准。";
         } else if (feedbackText.contains("卡住") || feedbackText.contains("不知道")) {
             status = IdeaStatus.Blocked;
             completionScore = request.currentCompletionScore();
@@ -74,12 +78,17 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
             reason = "用户完成了一个推进动作，可以继续进入下一步。";
         }
 
+        CompletionDecisionResult completionDecision = completionDecisionFor(status, completionScore);
+        CurrentNodeResult currentNode = completionDecision.isComplete() ? null : nodeFor(status);
+        List<NodeTaskResult> tasks = completionDecision.isComplete() ? List.of() : tasksFor(status);
+
         return new IdeaAgentResult(
                 request.title(),
                 request.summary(),
                 request.ideaType(),
                 status,
-                completionScore,
+                completionDecision.completionScore(),
+                completionDecision,
                 request.motivation(),
                 request.expectedOutcome(),
                 request.knownContext(),
@@ -88,10 +97,39 @@ public class FakeIdeaAgentClient implements IdeaAgentClient {
                         : request.missingContext(),
                 nextQuestionsFor(status),
                 nextStepFor(status),
-                nodeFor(status),
-                tasksFor(status),
+                currentNode,
+                tasks,
                 status == IdeaStatus.Blocked ? List.of(feedbackText) : List.of(),
                 reason
+        );
+    }
+
+    private CompletionDecisionResult completionDecisionFor(IdeaStatus status, int completionScore) {
+        if (status == IdeaStatus.Completed) {
+            return new CompletionDecisionResult(
+                    true,
+                    100,
+                    "当前 idea 已达到本轮完成标准，剩余内容属于可选优化。",
+                    List.of(),
+                    List.of("整理最终成果", "记录一次简短复盘"),
+                    false
+            );
+        }
+        return incompleteDecision(
+                completionScore,
+                List.of("完成下一组必要推进动作"),
+                status != IdeaStatus.Blocked
+        );
+    }
+
+    private CompletionDecisionResult incompleteDecision(int completionScore, List<String> requiredRemainingWork, boolean shouldCreateNextNode) {
+        return new CompletionDecisionResult(
+                false,
+                completionScore,
+                "当前还有必要工作未完成。",
+                requiredRemainingWork,
+                List.of(),
+                shouldCreateNextNode
         );
     }
 

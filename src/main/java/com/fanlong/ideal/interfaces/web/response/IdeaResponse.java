@@ -40,6 +40,8 @@ public record IdeaResponse(
         @JsonProperty("latest_processing_status")
         FeedbackProcessingStatus latestProcessingStatus,
         List<String> blockers,
+        @JsonProperty("optional_suggestions")
+        List<String> optionalSuggestions,
         @JsonProperty("created_at")
         OffsetDateTime createdAt,
         @JsonProperty("updated_at")

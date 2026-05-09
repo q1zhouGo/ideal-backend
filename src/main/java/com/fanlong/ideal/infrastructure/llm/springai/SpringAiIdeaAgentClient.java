@@ -1,6 +1,7 @@
 package com.fanlong.ideal.infrastructure.llm.springai;
 
 import com.fanlong.ideal.application.result.CurrentNodeResult;
+import com.fanlong.ideal.application.result.CompletionDecisionResult;
 import com.fanlong.ideal.infrastructure.llm.client.AgentRunRecorder;
 import com.fanlong.ideal.infrastructure.llm.client.AgentRunRecorder.AgentRunRecord;
 import com.fanlong.ideal.application.command.CreateIdeaAgentRequest;
@@ -102,6 +103,7 @@ public class SpringAiIdeaAgentClient implements IdeaAgentClient {
         input.put("next_step", request.nextStep());
         input.put("current_node", request.currentNode());
         input.put("tasks", request.tasks());
+        input.put("completed_tasks", request.completedTasks());
         input.put("blockers", request.blockers());
         input.put("feedback_source", request.feedbackSource());
         input.put("feedback_text", request.feedbackText());
@@ -197,11 +199,21 @@ public class SpringAiIdeaAgentClient implements IdeaAgentClient {
         if (result.completionScore() < 0 || result.completionScore() > 100) {
             throw new IdeaAgentException("completion_score must be between 0 and 100");
         }
+        CompletionDecisionResult decision = result.completionDecision();
+        if (decision == null) {
+            throw new IdeaAgentException("completion_decision is required");
+        }
+        if (decision.completionScore() < 0 || decision.completionScore() > 100) {
+            throw new IdeaAgentException("completion_decision.completion_score must be between 0 and 100");
+        }
         List<String> questions = result.clarifyingQuestions() == null ? List.of() : result.clarifyingQuestions();
         if (questions.size() > 3) {
             throw new IdeaAgentException("clarifying_questions must contain at most 3 items");
         }
         if (ClarifyingQuestionRules.hasOpenQuestions(questions)) {
+            return;
+        }
+        if (isCompleted(result, decision)) {
             return;
         }
 
@@ -222,6 +234,17 @@ public class SpringAiIdeaAgentClient implements IdeaAgentClient {
 
         IdeaStatus.valueOf(result.status().name());
         IdeaType.valueOf(result.ideaType().name());
+    }
+
+    private boolean isCompleted(IdeaAgentResult result, CompletionDecisionResult decision) {
+        if (decision == null) {
+            return result.status() == IdeaStatus.Completed || result.completionScore() >= 100;
+        }
+        if (decision.isComplete()) {
+            return true;
+        }
+        List<String> requiredWork = decision.requiredRemainingWork() == null ? List.of() : decision.requiredRemainingWork();
+        return requiredWork.isEmpty();
     }
 
     private void requireText(String value, String fieldName) {
